@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mapa Canvas</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.1.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.1.0/mapbox-gl.js"></script>
+  <style>
+    html,body,#map { height:100%; margin:0 }
+    body{ background:#17171B }
+    
+    /* Estilos para iconos de ubicación personalizados */
+    .location-marker {
+      width: 30px;
+      height: 30px;
+      background-color: #FF3131;
+      border: 3px solid #ffffff;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      cursor: pointer;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    
+    .location-marker::before {
+      content: '';
+      width: 10px;
+      height: 10px;
+      background-color: #ffffff;
+      border-radius: 50%;
+      transform: rotate(45deg);
+    }
+    
+    .location-marker:hover {
+      transform: rotate(-45deg) scale(1.15);
+      background-color: #e62828;
+      box-shadow: 0 6px 12px rgba(0,0,0,0.4);
+    }
+    
+    .location-marker.selected {
+      background-color: #ff6b6b;
+      width: 35px;
+      height: 35px;
+      border-width: 4px;
+      animation: pulse-marker 2s infinite;
+    }
+    
+    @keyframes pulse-marker {
+      0% { 
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3), 0 0 0 0 rgba(255, 49, 49, 0.7); 
+      }
+      70% { 
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3), 0 0 0 10px rgba(255, 49, 49, 0); 
+      }
+      100% { 
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3), 0 0 0 0 rgba(255, 49, 49, 0); 
+      }
+    }
+    
+    .marker-label {
+      position: absolute;
+      top: 35px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: #17171B;
+      color: #D6D6D9;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: bold;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+      border: 1px solid #252528;
+      font-family: 'Oswald', sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    // ========== MAPA ==========
+    mapboxgl.accessToken = 'pk.eyJ1Ijoiam12YXpkaW4iLCJhIjoiY2x6M2UyYTNzM3h5NzJycHVkejd0enU5NyJ9.N7rXCaU8ikHZ3kDssE07yQ';
+    const MAP_BG = '#17171B', MAP_LINES = '#252528';
+
+    const map = new mapboxgl.Map({
+      container: 'map',
+      style: 'mapbox://styles/mapbox/dark-v11',
+      center: [-99.16, 19.43], // CDMX
+      zoom: 5
+    });
+
+    // Array para guardar los marcadores
+    let markers = [];
+    let selectedMarkerId = null;
+
+    // Recolorear base (fondo y líneas)
+    function safeSetPaint(id, prop, val){ try{ map.setPaintProperty(id, prop, val); }catch(e){} }
+    function recolor(){
+      const s = map.getStyle(); if(!s?.layers) return;
+      safeSetPaint('background','background-color', MAP_BG);
+      s.layers.forEach(l=>{
+        if(l.type==='line'){ safeSetPaint(l.id,'line-color',MAP_LINES); safeSetPaint(l.id,'line-opacity',0.8); }
+        if(l.type==='fill'){
+          safeSetPaint(l.id,'fill-color', (l.id||'').includes('water') ? '#1D1D22' : MAP_BG);
+          safeSetPaint(l.id,'fill-opacity',1);
+        }
+        if(l.type==='symbol'){
+          try{ map.setPaintProperty(l.id,'text-color','#A7A7AD'); }catch(e){}
+          try{ map.setPaintProperty(l.id,'text-halo-color',MAP_BG); }catch(e){}
+        }
+      });
+    }
+    map.on('styledata', recolor);
+
+    // Función para crear marcador personalizado
+    function createLocationMarker(feature, isSelected = false) {
+      const markerDiv = document.createElement('div');
+      markerDiv.className = `location-marker ${isSelected ? 'selected' : ''}`;
+      
+      // Agregar label con el título
+      const label = document.createElement('div');
+      label.className = 'marker-label';
+      label.textContent = feature.properties.title;
+      markerDiv.appendChild(label);
+      
+      return markerDiv;
+    }
+
+    // ========== BRIDGE PARA REACT ==========
+    // Función para agregar/actualizar puntos con marcadores personalizados
+    window.addPoints = function(geojson){
+      // Limpiar marcadores existentes
+      markers.forEach(marker => marker.remove());
+      markers = [];
+
+      // Crear nuevos marcadores
+      geojson.features.forEach(feature => {
+        const isSelected = feature.properties.id === selectedMarkerId;
+        const markerElement = createLocationMarker(feature, isSelected);
+        
+        // Crear el marcador en Mapbox
+        const marker = new mapboxgl.Marker(markerElement)
+          .setLngLat(feature.geometry.coordinates)
+          .addTo(map);
+
+        // Agregar evento de click
+        markerElement.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectMarker(feature.properties.id);
+          // Notificar a React usando el mismo formato que espera
+          window.parent?.postMessage({ 
+            type:'featureClick', 
+            feature: feature 
+          }, '*');
+        });
+
+        markers.push({
+          marker: marker,
+          id: feature.properties.id,
+          element: markerElement
+        });
+      });
+    };
+
+    // Función para seleccionar un marcador
+    function selectMarker(id) {
+      selectedMarkerId = id;
+      markers.forEach(({ marker, id: markerId, element }) => {
+        if (markerId === id) {
+          element.classList.add('selected');
+        } else {
+          element.classList.remove('selected');
+        }
+      });
+    }
+
+    // Función para volar a un punto
+    window.flyTo = function(center, zoom=12){
+      map.flyTo({ center, zoom, duration:1200, essential:true });
+    };
+
+    // Escuchar mensajes del componente padre (si necesitas más funcionalidad)
+    window.addEventListener('message', (event) => {
+      const { type, data } = event.data;
+      
+      switch (type) {
+        case 'SELECT_MARKER':
+          selectMarker(data.id);
+          break;
+        case 'FLY_TO':
+          window.flyTo(data.center, data.zoom);
+          break;
+      }
+    });
+  </script>
+</body>
+</html>

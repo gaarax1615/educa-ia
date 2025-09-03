@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ubicación Geográfica</title>
+    <!-- Bootstrap 5.3 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.2/font/bootstrap-icons.min.css">
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet">
+    
+    <style>
+        body {
+            padding: 1px;
+            font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #252528;
+            color: white;
+            margin: 0;
+        }
+        .form-section {
+            padding: 0px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            background-color: #252528;
+            border: 1px solid #252528;
+        }
+        .form-section-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #ffffff;
+        }
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        .help-text {
+            font-size: 0.85rem;
+            color: #9ca3af;
+            margin-top: 0.25rem;
+        }
+        #map {
+            height: 450px;
+            width: 100%;
+            border-radius: 8px;
+            border: 1px solid #404040;
+            margin-top: 15px;
+        }
+        .map-controls {
+            margin-bottom: 15px;
+            position: relative;
+        }
+        .map-marker-info {
+            margin-top: 10px;
+            padding: 15px;
+            background-color: #333333;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            border: 1px solid #404040;
+        }
+        .search-results {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 5px;
+            border: 1px solid #404040;
+            border-radius: 5px;
+            display: none;
+            position: absolute;
+            z-index: 1000;
+            background: #2a2a2a;
+            width: 100%;
+        }
+        .search-result-item {
+            padding: 10px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #404040;
+            color: #ffffff;
+        }
+        .search-result-item:hover {
+            background-color: #3a3a3a;
+        }
+        .map-instructions {
+            margin-top: 10px;
+            font-size: 0.85rem;
+            color: #9ca3af;
+        }
+        .coordinate-fields {
+            background-color: #252528;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 5px;
+            border: 1px solid #252528;
+            padding-top: 10px;
+        }
+        .coordinate-fields label {
+            font-weight: 600;
+            color: #ffffff;
+            font-size: 0.9rem;
+        }
+        .form-control {
+            background-color: #17171B;
+            border: 1px solid #252528;
+            color: #ffffff;
+            border-radius: 6px;
+        }
+        .form-control:focus {
+            background-color: #1a1a1a;
+            border-color: #FF3131;
+            color: #ffffff;
+        }
+        .form-control::placeholder {
+            color: #9ca3af;
+        }
+        .input-group-text {
+            background-color: #252528;
+            border: 1px solid #252528;
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid p-0">
+        <div class="form-section">
+            <div class="form-section-title">
+                
+            </div>
+            
+            
+            
+           
+
+            <!-- Hidden coordinate fields -->
+            <div class="coordinate-fields">
+                <div class="row">
+                    <div class="col-md-6">
+                        <label for="location_lat">Latitud</label>
+                        <input type="text" id="location_lat" name="location_lat" class="form-control" readonly>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="location_lon">Longitud</label>
+                        <input type="text" id="location_lon" name="location_lon" class="form-control" readonly>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactive map section -->
+            <div class="mt-3">
+                <label class="form-label text-white">Ubicación en mapa</label>
+                <div class="map-controls">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" id="address-search" class="form-control" placeholder="Escribe para buscar dirección o lugar...">
+                    </div>
+                    <div id="search-results" class="search-results"></div>
+                </div>
+                
+                <div id="map"></div>
+                
+                <!-- Address field (moved below the map) -->
+                <div class="form-group mt-3">
+                    <label for="address" class="form-label text-white">Dirección</label>
+                    <textarea id="address" name="address" class="form-control" rows="3" placeholder="Dirección completa..."></textarea>
+                    <div class="help-text">Verifica que la dirección proporcionada sea correcta. Si es necesario, realiza las correcciones adecuadas. Ten en cuenta que estos cambios no afectarán el marcador en el mapa.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.js"></script>
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // Variables globales para React y el mapa
+        let currentLocationData = {
+            latitude: '',
+            longitude: '',
+            address: ''
+        };
+
+        // Referencias globales del mapa
+        window.mapInstance = null;
+        window.markerInstance = null;
+
+        // Función global para actualizar ubicación (llamada desde React)
+        window.updateLocation = function(locationData) {
+            currentLocationData = locationData;
+            
+            // Si el mapa ya está inicializado, actualizar los campos
+            const latField = document.getElementById('location_lat');
+            const lonField = document.getElementById('location_lon');
+            const addressField = document.getElementById('address');
+            const searchInput = document.getElementById('address-search');
+            
+            if (locationData.latitude) latField.value = locationData.latitude;
+            if (locationData.longitude) lonField.value = locationData.longitude;
+            if (locationData.address) {
+                addressField.value = locationData.address;
+                searchInput.value = locationData.address;
+            }
+            
+            // Si tenemos coordenadas, actualizar el mapa también
+            if (locationData.latitude && locationData.longitude && window.mapInstance) {
+                const lat = parseFloat(locationData.latitude);
+                const lng = parseFloat(locationData.longitude);
+                
+                // Actualizar vista del mapa
+                window.mapInstance.setView([lat, lng], 16);
+                
+                // Actualizar marcador
+                if (window.markerInstance) {
+                    window.markerInstance.setLatLng([lat, lng]);
+                } else {
+                    window.markerInstance = L.marker([lat, lng], {draggable: true}).addTo(window.mapInstance);
+                    setupMarkerEvents();
+                }
+            }
+        };
+
+        // Listener para mensajes desde React
+        window.addEventListener('message', function(event) {
+            if (event.data.type === 'UPDATE_LOCATION_DATA') {
+                window.updateLocation(event.data.data);
+            }
+        });
+
+        // Función para enviar datos a React
+        function sendDataToParent(lat, lng, address) {
+            currentLocationData = { latitude: lat, longitude: lng, address: address };
+            
+            // Enviar datos al componente React padre
+            window.parent.postMessage({
+                type: 'LOCATION_UPDATE',
+                data: {
+                    latitude: lat,
+                    longitude: lng,
+                    address: address
+                }
+            }, '*');
+        }
+
+        // Función para configurar eventos del marcador
+        function setupMarkerEvents() {
+            if (window.markerInstance) {
+                window.markerInstance.on('dragend', function(e) {
+                    const position = window.markerInstance.getLatLng();
+                    updateFields(position.lat, position.lng);
+                    reverseGeocode(position.lat, position.lng);
+                });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+        });
+
+        function initMap() {
+            const mapboxToken = 'pk.eyJ1IjoibGFucmVzYyIsImEiOiJjbHlxY2trdm0wMnpwMmtwbm5lOGRlMmFyIn0.TakabBqU-gRMtQCbRaGIig';
+
+            // Field references
+            const latField = document.getElementById('location_lat');
+            const lonField = document.getElementById('location_lon');
+            const addressField = document.getElementById('address');
+            const searchInput = document.getElementById('address-search');
+            const searchResults = document.getElementById('search-results');
+
+            // Default coordinates (Mexico City center)
+            let defaultLat = 19.4326;
+            let defaultLng = -99.1332;
+            let zoom = 13;
+
+            // If coordinates already exist, use those
+            if (currentLocationData.latitude && currentLocationData.longitude) {
+                defaultLat = parseFloat(currentLocationData.latitude);
+                defaultLng = parseFloat(currentLocationData.longitude);
+                zoom = 16;
+            }
+
+            // Initialize map
+            const map = L.map('map').setView([defaultLat, defaultLng], zoom);
+            window.mapInstance = map; // Guardar referencia global
+
+            // Add Mapbox tile layer
+            L.tileLayer('https://api.mapbox.com/styles/v1/{id}/tiles/{z}/{x}/{y}?access_token={accessToken}', {
+                attribution: '© <a href="https://www.mapbox.com/about/maps/">Mapbox</a> © <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                maxZoom: 18,
+                id: 'mapbox/streets-v11',
+                tileSize: 512,
+                zoomOffset: -1,
+                accessToken: mapboxToken
+            }).addTo(map);
+            
+            // If we already have coordinates, add initial marker
+            if (currentLocationData.latitude && currentLocationData.longitude) {
+                window.markerInstance = L.marker([defaultLat, defaultLng], {draggable: true}).addTo(map);
+                setupMarkerEvents();
+            }
+
+            // Map click event
+            map.on('click', function(e) {
+                const lat = e.latlng.lat;
+                const lng = e.latlng.lng;
+                
+                // If marker exists, update it, otherwise create new one
+                if (window.markerInstance) {
+                    window.markerInstance.setLatLng([lat, lng]);
+                } else {
+                    window.markerInstance = L.marker([lat, lng], {draggable: true}).addTo(map);
+                    setupMarkerEvents();
+                }
+                
+                // Update fields and get address information
+                updateFields(lat, lng);
+                reverseGeocode(lat, lng);
+            });
+
+            // Auto-search while typing
+            let searchTimeout;
+            searchInput.addEventListener('input', function() {
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(function() {
+                    const query = searchInput.value.trim();
+                    if (query.length > 2) {
+                        searchAddress();
+                    } else {
+                        searchResults.style.display = 'none';
+                    }
+                }, 300);
+            });
+
+            // Allow search by pressing Enter
+            searchInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(searchTimeout);
+                    searchAddress();
+                }
+            });
+
+            // Function to update latitude and longitude fields
+            function updateFields(lat, lng) {
+                latField.value = lat.toFixed(6);
+                lonField.value = lng.toFixed(6);
+                
+                // Enviar datos a React
+                sendDataToParent(lat.toFixed(6), lng.toFixed(6), addressField.value);
+            }
+
+            // Reverse geocoding (get address from coordinates)
+            function reverseGeocode(lat, lng) {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+                
+                fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'User-Agent': 'BlogFormLocationApp'
+                    }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data && data.display_name) {
+                        // Update address field with selected location
+                        addressField.value = data.display_name;
+                        searchInput.value = data.display_name;
+                        
+                        // Enviar datos actualizados a React
+                        sendDataToParent(lat.toFixed(6), lng.toFixed(6), data.display_name);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error in reverse geocoding:', error);
+                });
+            }
+
+            // Address search
+            function searchAddress() {
+                const query = searchInput.value.trim();
+                if (query === '') return;
+                
+                const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`;
+                
+                fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'User-Agent': 'BlogFormLocationApp'
+                    }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        // Show results
+                        displaySearchResults(data);
+                    } else {
+                        searchResults.innerHTML = '<div class="p-3 text-center">No se encontraron resultados</div>';
+                        searchResults.style.display = 'block';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error in address search:', error);
+                    searchResults.innerHTML = '<div class="p-3 text-center">Error en la búsqueda</div>';
+                    searchResults.style.display = 'block';
+                });
+            }
+
+            // Display search results
+            function displaySearchResults(results) {
+                searchResults.innerHTML = '';
+                
+                results.forEach(result => {
+                    const item = document.createElement('div');
+                    item.className = 'search-result-item';
+                    item.textContent = result.display_name;
+                    
+                    item.addEventListener('click', function() {
+                        // Hide results
+                        searchResults.style.display = 'none';
+                        
+                        // Get coordinates and update
+                        const lat = parseFloat(result.lat);
+                        const lon = parseFloat(result.lon);
+                        
+                        // Update map
+                        map.setView([lat, lon], 16);
+                        
+                        // Update or create marker
+                        if (window.markerInstance) {
+                            window.markerInstance.setLatLng([lat, lon]);
+                        } else {
+                            window.markerInstance = L.marker([lat, lon], {draggable: true}).addTo(map);
+                            setupMarkerEvents();
+                        }
+                        
+                        // Update fields
+                        updateFields(lat, lon);
+                        addressField.value = result.display_name;
+                        sendDataToParent(lat.toFixed(6), lon.toFixed(6), result.display_name);
+                    });
+                    
+                    searchResults.appendChild(item);
+                });
+                
+                searchResults.style.display = 'block';
+            }
+
+            // Close results when clicking outside
+            document.addEventListener('click', function(e) {
+                if (!searchResults.contains(e.target) && e.target !== searchInput) {
+                    searchResults.style.display = 'none';
+                }
+            });
+            
+            // Initialize search input with current address if exists
+            if (currentLocationData.address) {
+                searchInput.value = currentLocationData.address;
+            }
+        }
+    </script>
+</body>
+</html>
